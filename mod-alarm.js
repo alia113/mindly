@@ -408,7 +408,7 @@
     else { ring = Object.assign({ seq: null, cur: 0, swaps: 0 }, s); finish("incomplete", "Mindly was closed while ringing"); }
   }
   ["pointerdown", "touchend", "keydown"].forEach(ev => document.addEventListener(ev, function once() { unlock(); if (audioReady()) document.removeEventListener(ev, once, true); }, true));
-  if (typeof vHome === "function") { const _vh = vHome; vHome = function () { return '<div class="acts" style="margin-bottom:8px"><button class="btn" data-alarm="1">' + S("Smart Alarm (prototype)", "المنبه الذكي (نموذج)") + "</button></div>" + _vh(); }; }
+  if (typeof vHome === "function") { const _vh = vHome; vHome = function () { return '<div class="acts" style="margin-bottom:8px"><button class="btn" data-alarm="1">' + S("Smart Alarm", "المنبه الذكي") + "</button></div>" + _vh(); }; }
   document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-alarm]"); if (b) { e.preventDefault(); unlock(); listScreen(); } });
   setInterval(tick, 1000);
   try { restore(); if (armed()) keepAwake(); render(); } catch (e) {}
