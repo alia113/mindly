@@ -52,7 +52,10 @@
       KEYS.map(k => chk(k, c[k], ({ tasks: S("Daily Tasks", "المهام اليومية"), event: S("Next Event", "الموعد القادم"), progress: S("Daily Progress", "تقدم اليوم"), briefing: S("Smart Briefing", "الملخص الذكي"), capture: S("Quick Capture", "التقاط سريع") })[k])).join(""), () => {});
     const dlg = document.querySelector("#dlg") || document;
     dlg.querySelectorAll("[data-wk]").forEach(i => i.onchange = () => { setCfg(i.dataset.wk, i.checked); open(); });
-    dlg.querySelectorAll("[data-wpcap]").forEach(b => b.onclick = () => { closeSheet(); try { const k = document.querySelector("#vkb"); if (k) k.click(); } catch (e) {} });
+    dlg.querySelectorAll("[data-wpcap]").forEach(b => b.onclick = () => {
+      closeSheet();
+      try { const q = document.querySelector("#qcBtn"); if (q) q.click(); else if (typeof quickCapture === "function") quickCapture(); } catch (e) {}
+    });
   }
   /* entry button on Home, next to the other module buttons */
   if (typeof vHome === "function") { const _vh = vHome; vHome = function () { return '<div class="acts" style="margin-bottom:8px"><button class="btn" data-wprev="1">' + S("Widget previews", "معاينة الويدجت") + "</button></div>" + _vh(); }; }
