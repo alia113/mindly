@@ -77,7 +77,7 @@
     sheet('<h3 style="margin:0 0 6px">' + esc(label(c)) + "</h3>" +
       (c.readonly ? '<div class="t" dir="auto">' + esc(val) + '</div><div class="m">' + S("Original captures can be deleted but not edited.", "الملتقطات الأصلية بتنحذف بس ما بتتعدّل.") + "</div>" : '<textarea id="mce" dir="auto" rows="4" style="width:100%;box-sizing:border-box">' + esc(val) + "</textarea>") +
       (c.date && !c.readonly ? '<div class="m" style="margin-top:8px">' + S("Date", "التاريخ") + '</div><input id="mcd" type="date" value="' + esc(r.date || "") + '">' : "") +
-      (c.status ? '<div class="m" style="margin-top:8px">' + S("Status", "الحالة") + '</div><select id="mcs">' + ["open", "pending", "waiting", "done"].map(s => '<option value="' + s + '"' + (r.status === s ? " selected" : "") + ">" + s + "</option>").join("") + "</select>" : "") +
+      (c.status ? '<div class="m" style="margin-top:8px">' + S("Status", "الحالة") + '</div><select id="mcs">' + ["open", "pending", "waiting", "clarify", "postponed", "done"].concat(r.status && !["open", "pending", "waiting", "clarify", "postponed", "done"].includes(r.status) ? [r.status] : []).map(s => '<option value="' + s + '"' + (r.status === s ? " selected" : "") + ">" + s + "</option>").join("") + "</select>" : "") +
       '<div class="acts" style="margin-top:14px">' + (c.readonly ? "" : '<button class="btn p" id="mcsave">' + S("Save", "حفظ") + "</button>") + '<button class="btn" id="mcdel" style="color:#ff6b6b">' + S("Delete", "حذف") + '</button><button class="btn" id="mcback">' + S("Back", "رجوع") + "</button></div>", () => {
       $("#mcback").onclick = open;
       const sv = $("#mcsave"); if (sv) sv.onclick = () => {
