@@ -337,7 +337,18 @@
       document.querySelectorAll("[data-ac]").forEach(b => b.onclick = () => { a.challenge.count = +b.dataset.ac; document.querySelectorAll("[data-ac]").forEach(x => x.classList.toggle("p", x === b)); });
       document.querySelectorAll("[data-adf]").forEach(b => b.onclick = () => { a.challenge.difficulty = b.dataset.adf; document.querySelectorAll("[data-adf]").forEach(x => x.classList.toggle("p", x === b)); });
       document.querySelectorAll("[data-aty]").forEach(b => b.onchange = () => { b.checked ? ty.add(b.dataset.aty) : ty.delete(b.dataset.aty); });
-      const qb = q("#aqr"); if (qb) qb.onclick = () => registerQr(a, () => editorKeep(a, wd, ty));
+      const qb = q("#aqr"); if (qb) qb.onclick = () => {
+        /* Preserve the current editor draft before the QR sheet replaces it. */
+        const tm = q("#al-t").value.split(":");
+        if (tm.length >= 2) { a.hour = +tm[0]; a.minute = +tm[1]; }
+        a.label = q("#al-l").value.trim();
+        a.weekdays = [...wd].sort();
+        a.oneTimeDate = a.weekdays.length ? "" : (q("#al-d").value || dkey(new Date()));
+        a.challenge.types = ALLTYPES.filter(x => ty.has(x) && typeOk(x));
+        a.linkedTaskId = q("#al-k").value;
+        a.routineId = q("#al-r").value;
+        registerQr(a, () => editorKeep(a, wd, ty));
+      };
       q("#acn").onclick = listScreen;
       q("#asv").onclick = () => {
         const t = q("#al-t").value.split(":"); if (t.length < 2) return; a.hour = +t[0]; a.minute = +t[1]; a.label = q("#al-l").value.trim(); a.weekdays = [...wd].sort(); a.oneTimeDate = a.weekdays.length ? "" : (q("#al-d").value || dkey(new Date()));
@@ -346,7 +357,12 @@
       };
     });
   }
-  function editorKeep(a, wd, ty) { if (!find(a.id)) { /* unsaved new alarm: keep in memory only */ } listScreen(); }
+  function editorKeep(a, wd, ty) {
+    /* Return to the same editor draft after QR registration or cancellation. */
+    a.weekdays = [...wd].sort();
+    a.challenge.types = ALLTYPES.filter(x => ty.has(x) && typeOk(x));
+    editor(a.id);
+  }
   function registerQr(a, back) {
     let stream = null, run = true;
     sheet('<h3 style="margin:0 0 6px">' + S("Register QR code", "تسجيل رمز QR") + '</h3><video id="rqv" playsinline muted style="width:100%;border-radius:12px"></video><div id="rqs" class="m"></div><div class="acts"><button class="btn" id="rqc">' + S("Cancel", "إلغاء") + "</button></div>", () => {
