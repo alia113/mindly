@@ -476,7 +476,11 @@ function bind(m) {
   m.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { if (b.dataset.sure) { DB.memories = DB.memories.filter(x => x.id !== b.dataset.del); save(); render(); } else { b.dataset.sure = 1; b.textContent = T("Tap again to delete"); } });
   m.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => editMemory(b.dataset.edit));
   m.querySelectorAll("[data-pedit]").forEach(b => b.onclick = () => editPerson(b.dataset.pedit));
-  m.querySelectorAll("[data-pdel]").forEach(b => b.onclick = () => { if (b.dataset.sure) { const id = b.dataset.pdel; DB.people = DB.people.filter(p => p.id !== id); DB.commitments.forEach(c => { if (c.personId === id) c.personId = null; }); openPerson = null; save(); render(); } else { b.dataset.sure = 1; b.textContent = T("Tap again to delete"); } });
+  m.querySelectorAll("[data-pdel]").forEach(b => b.onclick = () => { if (b.dataset.sure) { const id = b.dataset.pdel; DB.people = DB.people.filter(p => p.id !== id);
+    ["commitments", "tasks", "events", "memories", "notes", "interactions"].forEach(k => {
+      (DB[k] || []).forEach(r => { if (r && r.personId === id) r.personId = null; });
+    });
+    openPerson = null; save(); render(); } else { b.dataset.sure = 1; b.textContent = T("Tap again to delete"); } });
   const on = (id, f) => { const e = $(id); if (e) e.onclick = f; };
   on("#back", () => { openPerson = null; render(); }); on("#resume", () => { DB.settings.paused = false; save(); render(); });
   on("#speakBrief", () => { const t = briefing(); speak(t, isAr(t) ? "ar-EG" : "en-US", true); });
@@ -1086,7 +1090,7 @@ async function enablePush() {
 async function disablePush() { const sub = pushSub(); try { const reg = await navigator.serviceWorker.ready; const s = await reg.pushManager.getSubscription(); if (s) await s.unsubscribe(); } catch (e) {} if (sub) await pushPost("/push-off", { sub }); localStorage.removeItem(PUSHK); }
 /* local fallback while the app is open (same tag as push, so no duplicates) */
 setInterval(async () => { try { if (!("Notification" in window) || Notification.permission !== "granted") return; const shown = JSON.parse(localStorage.getItem("mindly.shown") || "{}"), now = Date.now(); let ch = false; for (const it of reminderItems()) { if (it.at <= now && !shown[it.id]) { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.showNotification("Mindly", { body: it.b, tag: it.id, data: { url: "./index.html" } }); shown[it.id] = now; ch = true; } } for (const k in shown) if (shown[k] < now - 3 * 864e5) { delete shown[k]; ch = true; } if (ch) localStorage.setItem("mindly.shown", JSON.stringify(shown)); } catch (e) {} }, 30000);
-function addReminder(text, at) { DB.reminders = DB.reminders || []; DB.reminders.push({ id: "r" + Date.now().toString(36) + (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "").slice(0, 10) : Math.random().toString(36).slice(2, 10)), text: String(text).slice(0, 120), at }); save(); }
+function addReminder(text, at, inputId) { DB.reminders = DB.reminders || []; const r = { id: "r" + Date.now().toString(36) + (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "").slice(0, 10) : Math.random().toString(36).slice(2, 10)), text: String(text).slice(0, 120), at, ...(inputId ? { inputId } : {}) }; DB.reminders.push(r); save(); return r; }
 const _settings2 = settingsSheet;
 settingsSheet = function () {
   _settings2(); const d = $("#dlg"); if (!d) return; const anchor = d.querySelector("#profbox") || d.querySelector("#syncbox") || d.querySelector(".acts"); const box = document.createElement("div"); box.id = "rembox"; anchor.parentNode.insertBefore(box, anchor);
@@ -1190,7 +1194,7 @@ function extrasHTML() {
 }
 { const _vh = vHome; vHome = function () { const s = _vh(); const ex = extrasHTML(); if (!ex) return s; const i = s.indexOf('<div class="card"'); return i < 0 ? s + ex : s.slice(0, i) + ex + s.slice(i); }; }
 document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-mg],[data-nomg],[data-nv],[data-nz],[data-undomg]"); if (!t) return; const d = t.dataset; if (d.mg) { const [a, b] = d.mg.split("|").map(id => byId(DB.people, id)); if (a && b && confirm(mergePreview(a, b))) { doMerge(a, b); toast(S("Merged. You can undo it from Home.", "تم الدمج. تقدر تتراجع من الرئيسية.")); } } else if (d.undomg !== undefined) { toast(undoMerge() ? S("Merge undone.", "تم التراجع عن الدمج.") : S("Couldn’t undo.", "ما قدرت أتراجع.")); } else if (d.nomg) { DB.noMerge = (DB.noMerge || []).concat(d.nomg); save(); } else if (d.nv || d.nz) { DB.nudged = DB.nudged || {}; DB.nudged[d.nv || d.nz] = Date.now(); save(); } render(); });
-{ const _sd = settingsSheet; settingsSheet = function () { _sd(); fixInset(); const d = $("#dlg"); if (!d) return; const x = document.createElement("div"); x.className = "m"; x.style.cssText = "font-size:10px;opacity:.5;margin-top:10px;direction:ltr"; x.textContent = "Display: " + (window._diag || ""); x.textContent = "Build v85 · " + x.textContent; const sh = d.querySelector(".sheet"); sh && sh.appendChild(x); }; $("#setBtn").onclick = settingsSheet; $("#vset").onclick = settingsSheet; }
+{ const _sd = settingsSheet; settingsSheet = function () { _sd(); fixInset(); const d = $("#dlg"); if (!d) return; const x = document.createElement("div"); x.className = "m"; x.style.cssText = "font-size:10px;opacity:.5;margin-top:10px;direction:ltr"; x.textContent = "Display: " + (window._diag || ""); x.textContent = "Build v86 · " + x.textContent; const sh = d.querySelector(".sheet"); sh && sh.appendChild(x); }; $("#setBtn").onclick = settingsSheet; $("#vset").onclick = settingsSheet; }
 
 /* ---- Turnstile (INACTIVE until a site key is configured) ----
    Set window.MINDLY_TS_SITEKEY (or localStorage "mindly.tskey") to the public site key to turn it on.
