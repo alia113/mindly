@@ -109,8 +109,8 @@
     else if (k === "commit") { const ow = o === "them" ? "them" : "me"; rec = { id: uid("c"), title: a, personId: p ? p.id : null, personName: p ? p.name : pn, owner: ow, due: b || null, status: ow === "them" ? "waiting" : "pending", kind: "confirmed", inputId: inpR.id, interactionId: null, created: Date.now() }; DB.commitments.push(rec); created.push({ t: "commitments", id: rec.id }); }
     else if (k === "person") { rec = { id: uid("p"), name: a, relation: b, profession: c, comm: "", project: "", interests: [], dates: [], extra: {}, created: Date.now(), srcs: [inpR.id] }; DB.people.push(rec); created.push({ t: "people", id: rec.id }); }
     else if (k === "memory") { rec = { id: uid("m"), type: o || "Note", text: a, kind: "confirmed", personId: p ? p.id : null, projectId: null, date: today(), important: false, inputId: inpR.id, created: Date.now() }; DB.memories.push(rec); created.push({ t: "memories", id: rec.id }); }
-    else if (k === "goal") { if (!Array.isArray(DB.goals)) DB.goals = []; rec = { id: uid("g"), title: a, due: b || "", progress: 0, done: false, created: Date.now() }; DB.goals.push(rec); }
-    else if (k === "remind") { const at = new Date(b).getTime(); if (typeof addReminder === "function") addReminder(a, at); else { DB.reminders = DB.reminders || []; DB.reminders.push({ id: "r" + Date.now().toString(36), text: a.slice(0, 120), at }); } }
+    else if (k === "goal") { if (!Array.isArray(DB.goals)) DB.goals = []; rec = { id: uid("g"), title: a, due: b || "", progress: 0, done: false, created: Date.now(), inputId: inpR.id }; DB.goals.push(rec); created.push({ t: "goals", id: rec.id }); }
+    else if (k === "remind") { const at = new Date(b).getTime(); let rr; if (typeof addReminder === "function") rr = addReminder(a, at, inpR.id); else { DB.reminders = DB.reminders || []; rr = { id: "r" + Date.now().toString(36), text: a.slice(0, 120), at, inputId: inpR.id }; DB.reminders.push(rr); } if (rr && rr.id) created.push({ t: "reminders", id: rr.id }); }
     DB.lastCreated = created; save(); try { render(); } catch (e) {}
     return { ok: kl };
   }
@@ -125,7 +125,7 @@
       [...sh.children].forEach(ch => { if (ch !== head) note.appendChild(ch); }); sh.appendChild(note);
       const area = document.createElement("div"); area.id = "qfarea"; sh.appendChild(area);
       const q = s => area.querySelector(s); let msg = "";
-      const picker = () => { note.style.display = "none"; area.innerHTML = '<div class="m"><b>' + S("What do you want to record?", "شو بدك تسجّل؟") + '</b></div><div class="qfg">' + TYPES().map(t => '<button type="button" class="qft' + (t.k === "note" ? " n" : "") + '" data-t="' + t.k + '"><b>' + t.ic + "</b>" + E(t.l) + "</button>").join("") + '</div><div class="m" id="qfmsg" style="margin-top:10px">' + E(msg) + '</div><div class="m" style="text-align:center;font-size:11px;opacity:.5;margin-top:6px">build v85</div>'; msg = ""; area.querySelectorAll("[data-t]").forEach(b => b.onclick = () => open(b.dataset.t)); };
+      const picker = () => { note.style.display = "none"; area.innerHTML = '<div class="m"><b>' + S("What do you want to record?", "شو بدك تسجّل؟") + '</b></div><div class="qfg">' + TYPES().map(t => '<button type="button" class="qft' + (t.k === "note" ? " n" : "") + '" data-t="' + t.k + '"><b>' + t.ic + "</b>" + E(t.l) + "</button>").join("") + '</div><div class="m" id="qfmsg" style="margin-top:10px">' + E(msg) + '</div><div class="m" style="text-align:center;font-size:11px;opacity:.5;margin-top:6px">build v86</div>'; msg = ""; area.querySelectorAll("[data-t]").forEach(b => b.onclick = () => open(b.dataset.t)); };
       const back = () => '<div class="m" style="margin-bottom:6px"><button type="button" class="btn" id="qfback">‹ ' + S("Back", "رجوع") + "</button></div>";
       const open = k => {
         if (k === "note") { area.innerHTML = back(); note.style.display = ""; area.querySelector("#qfback").onclick = picker; setTimeout(() => { const t = document.querySelector("#qct"); t && t.focus(); }, 50); return; }
@@ -145,6 +145,6 @@
   /* app.js bound the + button with `b.onclick = quickCapture` (the original function), so rebind it to the wrapper. */
   const rebind = () => { try { const b = document.getElementById("qcBtn"); if (b) b.onclick = window.quickCapture; } catch (e) {} };
   rebind(); setTimeout(rebind, 500); setTimeout(rebind, 3000);
-  window.MINDLY_BUILD = "v83";
+  window.MINDLY_BUILD = "v86";
   window.MindlyQuickForms = { off: foff, saveForm };
 })();
