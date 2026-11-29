@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   if (window.MindlyInbox) return;
-  const COLS = ["people", "commitments", "tasks", "events", "memories", "notes", "interactions"];
+  const COLS = ["people", "commitments", "tasks", "events", "memories", "notes", "interactions", "goals", "reminders"];
   function linked(id) {
     let n = 0;
     for (const c of COLS) for (const r of (DB[c] || [])) if (r && (r.inputId === id || (Array.isArray(r.srcs) && r.srcs.indexOf(id) >= 0))) n++;
