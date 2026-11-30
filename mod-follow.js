@@ -74,7 +74,7 @@
   }
   function card(x, acts) {
     const c = x.c, p = c.personId ? byId(DB.people, c.personId) : null;
-    return '<div class="card"><div class="t" dir="auto">' + esc(c.title) + badge(c) + '</div><div class="m">' +
+    return '<div class="card" data-ce="' + x.tt + "|" + esc(x.c.id) + '" style="cursor:pointer"><div class="t" dir="auto">' + esc(c.title) + badge(c) + '</div><div class="m">' +
       (p ? esc(p.name) + " · " : "") + statusLabel(c) + (c.due ? " · " + esc(fmtDate(c.due)) : "") + '</div><div class="acts">' + acts(x) + "</div></div>";
   }
   const bDone = x => '<button class="btn p" data-fd="' + x.tt + ":" + esc(x.c.id) + '">' + S("Done", "خلصت") + "</button>";
