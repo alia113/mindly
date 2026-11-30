@@ -18,7 +18,7 @@
     if (!ev.length) return '<div class="empty">' + S("No upcoming events.", "ما في مواعيد جاية.") + "</div>";
     let last = "", h = "";
     for (const e of ev) { if (e.date !== last) { last = e.date; h += '<div class="sec"><h2>' + esc(fmtDate(e.date)) + "</h2></div>"; }
-      h += '<div class="card"><div class="t" dir="auto">' + esc(e.title) + (clash(e, cs) ? ' <span style="color:#ff9f43">⚠</span>' : "") + '</div><div class="m">' + esc(e.time || S("all day", "طول اليوم")) + "</div></div>"; }
+      h += '<div class="card" data-ce="events|' + esc(e.id) + '" style="cursor:pointer"><div class="t" dir="auto">' + esc(e.title) + (clash(e, cs) ? ' <span style="color:#ff9f43">⚠</span>' : "") + '</div><div class="m">' + esc(e.time || S("all day", "طول اليوم")) + "</div></div>"; }
     return h;
   }
   function month(cs) {
@@ -35,7 +35,7 @@
     sheet('<h3 style="margin:0 0 6px">' + S("Calendar", "التقويم") + '</h3><div class="acts"><button class="btn' + (mode === "agenda" ? " p" : "") + '" id="cma">' + S("Agenda", "قائمة") + '</button><button class="btn' + (mode === "month" ? " p" : "") + '" id="cmm">' + S("Month", "شهر") + "</button></div>" + warn + (mode === "agenda" ? agenda(cs) : month(cs)), () => {
       $("#cma").onclick = () => { mode = "agenda"; open(); }; $("#cmm").onclick = () => { mode = "month"; open(); };
       const pv = $("#cprev"); if (pv) { pv.onclick = () => { cursor = new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1); open(); }; $("#cnext").onclick = () => { cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1); open(); }; }
-      document.querySelectorAll("[data-cd]").forEach(b => b.onclick = () => { const es = DB.events.filter(e => e.date === b.dataset.cd); $("#cday").innerHTML = '<div class="sec"><h2>' + esc(fmtDate(b.dataset.cd)) + "</h2></div>" + (es.length ? es.map(e => '<div class="card"><div class="t" dir="auto">' + esc(e.title) + '</div><div class="m">' + esc(e.time || "") + "</div></div>").join("") : '<div class="m">' + S("Nothing scheduled.", "ما في شي.") + "</div>"); });
+      document.querySelectorAll("[data-cd]").forEach(b => b.onclick = () => { const es = DB.events.filter(e => e.date === b.dataset.cd); $("#cday").innerHTML = '<div class="sec"><h2>' + esc(fmtDate(b.dataset.cd)) + "</h2></div>" + (es.length ? es.map(e => '<div class="card" data-ce="events|' + esc(e.id) + '" style="cursor:pointer"><div class="t" dir="auto">' + esc(e.title) + '</div><div class="m">' + esc(e.time || "") + "</div></div>").join("") : '<div class="m">' + S("Nothing scheduled.", "ما في شي.") + "</div>"); });
     });
   }
   if (typeof vHome === "function") { const _vh = vHome; vHome = function () { return '<div class="acts" style="margin-bottom:8px"><button class="btn" data-cal="1">' + S("Calendar", "التقويم") + "</button></div>" + _vh(); }; }
