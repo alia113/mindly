@@ -71,7 +71,7 @@
 
   function counts(id) { const n = {}; for (const k of LINKED) { const c = (DB[k] || []).filter(r => r.personId === id).length; if (c) n[k] = c; } return n; }
 
-  function edit(kind, id) {
+  function edit(kind, id, fromCard) {
     const c = col(kind), r = (DB[kind] || []).find(x => x.id === id); if (!r) return;
     const val = mainOf(c, r);
     sheet('<h3 style="margin:0 0 6px">' + esc(label(c)) + "</h3>" +
@@ -79,16 +79,17 @@
       (c.date && !c.readonly ? '<div class="m" style="margin-top:8px">' + S("Date", "التاريخ") + '</div><input id="mcd" type="date" value="' + esc(r.date || "") + '">' : "") +
       (c.status ? '<div class="m" style="margin-top:8px">' + S("Status", "الحالة") + '</div><select id="mcs">' + ["open", "pending", "waiting", "clarify", "postponed", "done"].concat(r.status && !["open", "pending", "waiting", "clarify", "postponed", "done"].includes(r.status) ? [r.status] : []).map(s => '<option value="' + s + '"' + (r.status === s ? " selected" : "") + ">" + s + "</option>").join("") + "</select>" : "") +
       '<div class="acts" style="margin-top:14px">' + (c.readonly ? "" : '<button class="btn p" id="mcsave">' + S("Save", "حفظ") + "</button>") + '<button class="btn" id="mcdel" style="color:#ff6b6b">' + S("Delete", "حذف") + '</button><button class="btn" id="mcback">' + S("Back", "رجوع") + "</button></div>", () => {
-      $("#mcback").onclick = open;
+      const backTo = () => { if (fromCard) { closeSheet(); try { render(); } catch (e) {} } else { open(); try { render(); } catch (e) {} } };
+      $("#mcback").onclick = fromCard ? closeSheet : open;
       const sv = $("#mcsave"); if (sv) sv.onclick = () => {
         const t = $("#mce").value.trim(); if (!t) { toast(S("Text can’t be empty.", "النص ما بيصير فاضي.")); return; }
         r[c.f] = t; const d = $("#mcd"); if (d && d.value) r.date = d.value; const s = $("#mcs"); if (s) r.status = s.value;
-        save(); toast(S("Saved.", "انحفظ.")); open(); try { render(); } catch (e) {}
+        save(); toast(S("Saved.", "انحفظ.")); backTo();
       };
       $("#mcdel").onclick = () => {
         if (kind === "people") { personDelete(r); return; }
         if (!confirm(S("Delete this item? You can undo for 7 days.", "تحذف هذا العنصر؟ بتقدر تتراجع 7 أيام."))) return;
-        deleteRecord(kind, id); toast(S("Deleted. Undo is in Memory control.", "انحذف. التراجع من التحكم بالذاكرة.")); open(); try { render(); } catch (e) {}
+        deleteRecord(kind, id); toast(S("Deleted. Undo is in Memory control.", "انحذف. التراجع من التحكم بالذاكرة.")); backTo();
       };
     });
   }
@@ -107,5 +108,5 @@
   /* entry points: Memory tab button + a button inside the first Settings section */
   if (typeof vMem === "function") { const _vm = vMem; vMem = function () { return '<div class="acts" style="margin-bottom:8px"><button class="btn" data-mcc="1">' + S("Manage memory", "إدارة الذاكرة") + "</button></div>" + _vm(); }; }
   document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-mcc]"); if (b) { e.preventDefault(); open(); } });
-  window.MindlyControl = { open, deleteRecord, undoDelete };
+  window.MindlyControl = { open, edit, deleteRecord, undoDelete };
 })();
