@@ -88,8 +88,7 @@
       };
       $("#mcdel").onclick = () => {
         if (kind === "people") { personDelete(r); return; }
-        if (!confirm(S("Delete this item? You can undo for 7 days.", "تحذف هذا العنصر؟ بتقدر تتراجع 7 أيام."))) return;
-        deleteRecord(kind, id); toast(S("Deleted. Undo is in Memory control.", "انحذف. التراجع من التحكم بالذاكرة.")); backTo();
+        askConfirm(S("Delete this item?", "أحذف هذا العنصر؟"), S("You can undo for 7 days.", "بتقدر تتراجع 7 أيام."), S("Delete", "حذف"), () => { deleteRecord(kind, id); backTo(); toast(S("Deleted. Undo is in Memory control.", "انحذف. التراجع من التحكم بالذاكرة."), S("Undo", "تراجع"), () => { if (undoDelete()) { try { render(); } catch (e) {} toast(S("Restored.", "تم الاسترجاع.")); } }); }, true);
       };
     });
   }
