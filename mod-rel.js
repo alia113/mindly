@@ -17,7 +17,7 @@
         : '<div class="empty">' + S("No people yet.", "ما في ناس لسا.") + "</div>");
     sheet(html, () => {
       document.querySelectorAll("[data-rstar]").forEach(b => b.onclick = () => { const p = DB.people.find(x => x.id === b.dataset.rstar); if (p) { p.priority = !p.priority; save(); open(); } });
-      document.querySelectorAll("[data-rset]").forEach(b => b.onclick = () => { const p = DB.people.find(x => x.id === b.dataset.rset); if (!p) return; const v = prompt(S("Relationship for ", "العلاقة لـ ") + p.name, p.relation || ""); if (v !== null) { p.relation = v.trim(); save(); open(); try { render(); } catch (e) {} } });
+      document.querySelectorAll("[data-rset]").forEach(b => b.onclick = () => { const p = DB.people.find(x => x.id === b.dataset.rset); if (!p) return; askInput(S("Relationship for ", "العلاقة لـ ") + p.name, p.relation || "", v => { if (v === null || v === undefined) return; p.relation = String(v).trim(); save(); open(); try { render(); } catch (e) {} }); });
     });
   }
   if (typeof vPeople === "function") { const _vp = vPeople; vPeople = function () { return '<div class="acts" style="margin-bottom:8px"><button class="btn" data-rel="1">' + S("Relationships", "العلاقات") + "</button></div>" + _vp(); }; }
