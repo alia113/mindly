@@ -7,8 +7,8 @@
 
   const COLS = [
     { k: "people", en: "People", ar: "الأشخاص", f: "name", date: false },
-    { k: "commitments", en: "Commitments", ar: "الالتزامات", f: "title", date: false, status: true },
-    { k: "tasks", en: "Tasks", ar: "المهام", f: "title", date: false, status: true },
+    { k: "commitments", en: "Commitments", ar: "الالتزامات", f: "title", date: false, status: true, dateField: "due" },
+    { k: "tasks", en: "Tasks", ar: "المهام", f: "title", date: false, status: true, dateField: "due" },
     { k: "events", en: "Events", ar: "المواعيد", f: "title", date: true },
     { k: "memories", en: "Memories", ar: "الذكريات", f: "text", date: true },
     { k: "notes", en: "Notes", ar: "الملاحظات", f: "title", date: false },
@@ -73,17 +73,17 @@
 
   function edit(kind, id, fromCard) {
     const c = col(kind), r = (DB[kind] || []).find(x => x.id === id); if (!r) return;
-    const val = mainOf(c, r);
+    const val = mainOf(c, r); const df = c.dateField || (c.date ? "date" : null);
     sheet('<h3 style="margin:0 0 6px">' + esc(label(c)) + "</h3>" +
       (c.readonly ? '<div class="t" dir="auto">' + esc(val) + '</div><div class="m">' + S("Original captures can be deleted but not edited.", "الملتقطات الأصلية بتنحذف بس ما بتتعدّل.") + "</div>" : '<textarea id="mce" dir="auto" rows="4" style="width:100%;box-sizing:border-box">' + esc(val) + "</textarea>") +
-      (c.date && !c.readonly ? '<div class="m" style="margin-top:8px">' + S("Date", "التاريخ") + '</div><input id="mcd" type="date" value="' + esc(r.date || "") + '">' : "") +
+      (df && !c.readonly ? '<div class="m" style="margin-top:8px">' + S("Date", "التاريخ") + '</div><input id="mcd" type="date" value="' + esc(r[df] || "") + '">' : "") +
       (c.status ? '<div class="m" style="margin-top:8px">' + S("Status", "الحالة") + '</div><select id="mcs">' + ["open", "pending", "waiting", "clarify", "postponed", "done"].concat(r.status && !["open", "pending", "waiting", "clarify", "postponed", "done"].includes(r.status) ? [r.status] : []).map(s => '<option value="' + s + '"' + (r.status === s ? " selected" : "") + ">" + s + "</option>").join("") + "</select>" : "") +
       '<div class="acts" style="margin-top:14px">' + (c.readonly ? "" : '<button class="btn p" id="mcsave">' + S("Save", "حفظ") + "</button>") + '<button class="btn" id="mcdel" style="color:#ff6b6b">' + S("Delete", "حذف") + '</button><button class="btn" id="mcback">' + S("Back", "رجوع") + "</button></div>", () => {
       const backTo = () => { if (fromCard) { closeSheet(); try { render(); } catch (e) {} } else { open(); try { render(); } catch (e) {} } };
       $("#mcback").onclick = fromCard ? closeSheet : open;
       const sv = $("#mcsave"); if (sv) sv.onclick = () => {
         const t = $("#mce").value.trim(); if (!t) { toast(S("Text can’t be empty.", "النص ما بيصير فاضي.")); return; }
-        r[c.f] = t; const d = $("#mcd"); if (d && d.value) r.date = d.value; const s = $("#mcs"); if (s) r.status = s.value;
+        r[c.f] = t; const d = $("#mcd"); if (d && d.value) r[df] = d.value; const s = $("#mcs"); if (s) r.status = s.value;
         save(); toast(S("Saved.", "انحفظ.")); backTo();
       };
       $("#mcdel").onclick = () => {
