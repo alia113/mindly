@@ -2,9 +2,11 @@
 (function () {
   "use strict";
   if (window.MindlyGoals) return;
-  const list = () => { if (!Array.isArray(DB.goals)) DB.goals = []; return DB.goals; };
+  /* Read-only accessor: opening the Goals sheet must not create DB.goals. Only a real write does. */
+  const list = () => (Array.isArray(DB.goals) ? DB.goals : []);
+  const ensure = () => { if (!Array.isArray(DB.goals)) DB.goals = []; return DB.goals; };
   const gid = () => "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  function add(title, due) { title = String(title || "").trim(); if (!title) return null; const g = { id: gid(), title, due: due || "", progress: 0, done: false, created: Date.now() }; list().push(g); save(); return g; }
+  function add(title, due) { title = String(title || "").trim(); if (!title) return null; const g = { id: gid(), title, due: due || "", progress: 0, done: false, created: Date.now() }; ensure().push(g); save(); return g; }
   function setProgress(id, v) { const g = list().find(x => x.id === id); if (!g) return null; g.progress = Math.max(0, Math.min(100, Math.round(v))); g.done = g.progress >= 100; if (g.done) g.doneAt = Date.now(); else delete g.doneAt; save(); return g; }
   function remove(id) { const a = list(), i = a.findIndex(x => x.id === id); if (i < 0) return false; a.splice(i, 1); save(); return true; }
   function open() {
