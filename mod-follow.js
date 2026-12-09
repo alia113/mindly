@@ -28,9 +28,14 @@
     if (!p && !i && c && c.due) return "promise"; // a concrete date is a real commitment signal
     return null;
   }
+  /* v90: the strength backfill is a load-time migration (see module init), not a side effect of opening a view. */
   function ensureStrength() {
-    for (const c of DB.commitments) if (c.strength === undefined) c.strength = classify(c);
+    let changed = false;
+    for (const c of DB.commitments) if (c.strength === undefined) { c.strength = classify(c); changed = true; }
+    if (changed) save();
   }
+  /* Read-only: classify on the fly when a record has no stored strength yet. Never writes. */
+  const strengthOf = c => (c && c.strength !== undefined ? c.strength : classify(c));
 
   /* Duplicate detection: same normalized title + same person among active items. */
   function findDups(items) {
@@ -61,7 +66,7 @@
   }
 
   function badge(c) {
-    const s = c.strength;
+    const s = strengthOf(c);
     if (s === "promise") return ' <span style="color:#6aa9ff;font-size:11px">' + S("promise", "وعد") + "</span>";
     if (s === "intention") return ' <span style="color:#9aa;font-size:11px">' + S("intention", "نية") + "</span>";
     return "";
@@ -83,14 +88,13 @@
   const bBack = x => '<button class="btn" data-fb="' + x.tt + ":" + esc(x.c.id) + '">' + S("Reopen", "ارجع") + "</button>";
 
   function open() {
-    ensureStrength();
     const t = today(), soon = iso(Date.now() + 2 * DAY), items = allItems();
     const overdue = items.filter(x => isActive(x.c) && ACTIVE[x.c.status] && x.c.due && x.c.due < t);
     const dueSoon = items.filter(x => isActive(x.c) && ACTIVE[x.c.status] && x.c.due && x.c.due >= t && x.c.due <= soon);
     const waiting = items.filter(x => x.tt === "commitments" && x.c.status === "waiting" && !x.c.dupOf);
     const postponed = items.filter(x => x.c.status === "postponed");
     const clarify = items.filter(x => x.c.status === "clarify");
-    const review = items.filter(x => isActive(x.c) && ACTIVE[x.c.status] && x.tt === "commitments" && x.c.strength === null);
+    const review = items.filter(x => isActive(x.c) && ACTIVE[x.c.status] && x.tt === "commitments" && strengthOf(x.c) === null);
     const dups = findDups(DB.commitments).concat(findDups(DB.tasks));
     let h = '<h3 style="margin:0 0 6px">' + S("Follow-ups", "المتابعات") + "</h3>";
     if (overdue.length) h += '<div class="sec"><h2>' + S("Check in: past due", "تحقق: فات موعدها") + "</h2></div>" + overdue.map(x => card(x, y => bDone(y) + bPost(y) + bClar(y))).join("");
@@ -114,6 +118,8 @@
   }
   if (typeof vHome === "function") { const _vh = vHome; vHome = function () { return '<div class="acts" style="margin-bottom:8px"><button class="btn" data-follow="1">' + S("Follow-ups", "المتابعات") + "</button></div>" + _vh(); }; }
   document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-follow]"); if (b) { e.preventDefault(); open(); } });
+  /* v90: one load-time backfill instead of writing whenever the Follow-ups sheet opens. */
+  try { ensureStrength(); } catch (e) {}
   try { render(); } catch (e) {}
-  window.MindlyFollow = { open, classify, findDups, setStatus, mergeDup, norm };
+  window.MindlyFollow = { open, classify, findDups, setStatus, mergeDup, norm, strengthOf };
 })();
