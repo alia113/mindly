@@ -289,6 +289,211 @@
     } else start();
     return stop;
   }
+  /* ---- QR code generator (byte mode, ECC M, versions 1-3). Local, no network, no dependency. ---- */
+
+    var SPEC = [
+      { v: 1, data: 16, ecc: 10 },
+      { v: 2, data: 28, ecc: 16 },
+      { v: 3, data: 44, ecc: 26 }
+    ];
+
+    /* GF(256) tables, primitive polynomial 0x11D */
+    var EXP = new Uint8Array(512), LOG = new Uint8Array(256);
+    (function () {
+      var x = 1;
+      for (var i = 0; i < 255; i++) { EXP[i] = x; LOG[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11d; }
+      for (var j = 255; j < 512; j++) EXP[j] = EXP[j - 255];
+    })();
+    function mul(a, b) { return (a === 0 || b === 0) ? 0 : EXP[LOG[a] + LOG[b]]; }
+    function polyMul(a, b) {
+      var r = new Array(a.length + b.length - 1).fill(0);
+      for (var i = 0; i < a.length; i++) for (var j = 0; j < b.length; j++) r[i + j] ^= mul(a[i], b[j]);
+      return r;
+    }
+    function genPoly(n) { var g = [1]; for (var i = 0; i < n; i++) g = polyMul(g, [1, EXP[i]]); return g; }
+    function eccFor(data, n) {
+      var g = genPoly(n), res = data.concat(new Array(n).fill(0));
+      for (var i = 0; i < data.length; i++) {
+        var f = res[i];
+        if (!f) continue;
+        for (var j = 0; j < g.length; j++) res[i + j] ^= mul(g[j], f);
+      }
+      return res.slice(data.length);
+    }
+
+    function utf8(s) {
+      if (window.TextEncoder) return Array.prototype.slice.call(new TextEncoder().encode(s));
+      var out = [], str = unescape(encodeURIComponent(s));
+      for (var i = 0; i < str.length; i++) out.push(str.charCodeAt(i));
+      return out;
+    }
+
+    function dataCodewords(text, spec) {
+      var bytes = utf8(text);
+      var bits = [], i;
+      var push = function (val, len) { for (var k = len - 1; k >= 0; k--) bits.push((val >> k) & 1); };
+      push(4, 4);              /* byte mode */
+      push(bytes.length, 8);   /* 8-bit length for versions 1-9 */
+      for (i = 0; i < bytes.length; i++) push(bytes[i], 8);
+      var cap = spec.data * 8;
+      for (i = 0; i < 4 && bits.length < cap; i++) bits.push(0);
+      while (bits.length % 8) bits.push(0);
+      var cw = [];
+      for (i = 0; i < bits.length; i += 8) {
+        var b = 0;
+        for (var j = 0; j < 8; j++) b = (b << 1) | bits[i + j];
+        cw.push(b);
+      }
+      var pads = [0xec, 0x11], p = 0;
+      while (cw.length < spec.data) cw.push(pads[p++ % 2]);
+      return cw;
+    }
+
+    var MASKS = [
+      function (i, j) { return (i + j) % 2 === 0; },
+      function (i) { return i % 2 === 0; },
+      function (i, j) { return j % 3 === 0; },
+      function (i, j) { return (i + j) % 3 === 0; },
+      function (i, j) { return (Math.floor(i / 2) + Math.floor(j / 3)) % 2 === 0; },
+      function (i, j) { return ((i * j) % 2) + ((i * j) % 3) === 0; },
+      function (i, j) { return (((i * j) % 2) + ((i * j) % 3)) % 2 === 0; },
+      function (i, j) { return (((i + j) % 2) + ((i * j) % 3)) % 2 === 0; }
+    ];
+
+    function formatBits(mask) {
+      var fmt = (0 << 3) | mask;            /* ECC level M = 00 */
+      var d = fmt << 10;
+      for (var i = 14; i >= 10; i--) if ((d >> i) & 1) d ^= 0x537 << (i - 10);
+      return ((fmt << 10) | d) ^ 0x5412;
+    }
+
+    function build(text, spec, mask) {
+      var size = 17 + 4 * spec.v;
+      var m = [], fn = [];
+      for (var r = 0; r < size; r++) { m.push(new Array(size).fill(0)); fn.push(new Array(size).fill(false)); }
+      function setF(row, col, v) { if (row >= 0 && row < size && col >= 0 && col < size) { m[row][col] = v; fn[row][col] = true; } }
+
+      /* finder patterns + separators */
+      function finder(r0, c0) {
+        for (var rr = -1; rr <= 7; rr++) for (var cc = -1; cc <= 7; cc++) {
+          var y = r0 + rr, x = c0 + cc;
+          if (y < 0 || y >= size || x < 0 || x >= size) continue;
+          var inside = rr >= 0 && rr <= 6 && cc >= 0 && cc <= 6;
+          var dark = inside && (rr === 0 || rr === 6 || cc === 0 || cc === 6 || (rr >= 2 && rr <= 4 && cc >= 2 && cc <= 4));
+          setF(y, x, dark ? 1 : 0);
+        }
+      }
+      finder(0, 0); finder(0, size - 7); finder(size - 7, 0);
+
+      /* timing patterns */
+      for (var t = 8; t < size - 8; t++) { setF(6, t, t % 2 === 0 ? 1 : 0); setF(t, 6, t % 2 === 0 ? 1 : 0); }
+
+      /* alignment pattern (one, for versions 2-3) */
+      if (spec.v >= 2) {
+        var ac = spec.v === 2 ? 18 : 22;
+        for (var ar = -2; ar <= 2; ar++) for (var ac2 = -2; ac2 <= 2; ac2++) {
+          var ring = Math.max(Math.abs(ar), Math.abs(ac2));
+          setF(ac + ar, ac + ac2, (ring === 2 || ring === 0) ? 1 : 0);
+        }
+      }
+
+      /* reserve format areas so data placement skips them */
+      for (var i = 0; i < 9; i++) { if (!fn[8][i]) setF(8, i, 0); if (!fn[i][8]) setF(i, 8, 0); }
+      for (var k = 0; k < 8; k++) { if (!fn[size - 1 - k][8]) setF(size - 1 - k, 8, 0); if (!fn[8][size - 8 + k]) setF(8, size - 8 + k, 0); }
+      setF(size - 8, 8, 1); /* dark module */
+
+      /* data + ecc bits */
+      var data = dataCodewords(text, spec);
+      var all = data.concat(eccFor(data, spec.ecc));
+      var bits = [];
+      for (var b = 0; b < all.length; b++) for (var bi = 7; bi >= 0; bi--) bits.push((all[b] >> bi) & 1);
+
+      var idx = 0, up = true, maskFn = MASKS[mask];
+      for (var col = size - 1; col >= 1; col -= 2) {
+        if (col === 6) col = 5;
+        for (var step = 0; step < size; step++) {
+          var row = up ? size - 1 - step : step;
+          for (var c = col; c > col - 2; c--) {
+            if (fn[row][c]) continue;
+            var bit = idx < bits.length ? bits[idx++] : 0;
+            if (maskFn(row, c)) bit ^= 1;
+            m[row][c] = bit;
+          }
+        }
+        up = !up;
+      }
+
+      /* format information for this mask */
+      var fmt = formatBits(mask);
+      for (var f = 0; f < 15; f++) {
+        var fb = (fmt >> f) & 1;
+        if (f < 6) m[f][8] = fb;
+        else if (f === 6) m[7][8] = fb;
+        else if (f === 7) m[8][8] = fb;
+        else if (f === 8) m[8][7] = fb;
+        else m[8][14 - f] = fb;
+        if (f < 8) m[8][size - 1 - f] = fb;
+        else m[size - 15 + f][8] = fb;
+      }
+      m[size - 8][8] = 1;
+      return { size: size, m: m };
+    }
+
+    function penalty(m, size) {
+      var p = 0, r, c, run, prev, dark = 0;
+      for (r = 0; r < size; r++) {
+        run = 1; prev = m[r][0];
+        for (c = 1; c < size; c++) {
+          if (m[r][c] === prev) { run++; if (run === 5) p += 3; else if (run > 5) p += 1; }
+          else { prev = m[r][c]; run = 1; }
+        }
+      }
+      for (c = 0; c < size; c++) {
+        run = 1; prev = m[0][c];
+        for (r = 1; r < size; r++) {
+          if (m[r][c] === prev) { run++; if (run === 5) p += 3; else if (run > 5) p += 1; }
+          else { prev = m[r][c]; run = 1; }
+        }
+      }
+      for (r = 0; r < size - 1; r++) for (c = 0; c < size - 1; c++) {
+        var v = m[r][c];
+        if (v === m[r][c + 1] && v === m[r + 1][c] && v === m[r + 1][c + 1]) p += 3;
+      }
+      var pat = [1, 0, 1, 1, 1, 0, 1];
+      function match(get) {
+        var n = 0;
+        for (var i = 0; i + 7 <= size; i++) {
+          var ok = true;
+          for (var j = 0; j < 7; j++) if (get(i + j) !== pat[j]) { ok = false; break; }
+          if (!ok) continue;
+          var before = true, after = true;
+          for (var k = 1; k <= 4; k++) { if (i - k >= 0 && get(i - k) !== 0) { before = false; break; } }
+          for (var l = 1; l <= 4; l++) { if (i + 6 + l < size && get(i + 6 + l) !== 0) { after = false; break; } }
+          if (before || after) n++;
+        }
+        return n;
+      }
+      for (r = 0; r < size; r++) p += 40 * match(function (i) { return m[r][i]; });
+      for (c = 0; c < size; c++) p += 40 * match(function (i) { return m[i][c]; });
+      for (r = 0; r < size; r++) for (c = 0; c < size; c++) if (m[r][c]) dark++;
+      var ratio = Math.abs(dark * 100 / (size * size) - 50);
+      p += Math.floor(ratio / 5) * 10;
+      return p;
+    }
+
+    function qrMatrix(text) {
+      text = String(text == null ? "" : text);
+      var need = 4 + 8 + utf8(text).length * 8, spec = null;
+      for (var i = 0; i < SPEC.length; i++) if (need <= SPEC[i].data * 8) { spec = SPEC[i]; break; }
+      if (!spec) return null; /* too long for versions 1-3 */
+      var best = null, bestP = Infinity;
+      for (var mask = 0; mask < 8; mask++) {
+        var q = build(text, spec, mask), p = penalty(q.m, q.size);
+        if (p < bestP) { bestP = p; best = q; best.mask = mask; }
+      }
+      return best;
+    };
+
   function qrTask(box, code, ok) {
     let stream = null, run = true; box.innerHTML = '<div style="margin-bottom:8px">' + S("Scan your registered QR code", "امسح رمز QR المسجّل") + '</div><video id="alv" playsinline muted style="width:100%;border-radius:12px"></video><div id="alq" class="m"></div>';
     (async () => {
@@ -331,7 +536,7 @@
       '<div class="card"><div class="t">' + S("Sound", "الصوت") + '</div><div class="acts" style="flex-wrap:wrap">' + SOUNDS.map(s => '<button class="btn' + (a.soundId === s[0] ? " p" : "") + '" data-as="' + s[0] + '">' + S(s[1], s[2]) + "</button>").join("") + '</div><div class="m">' + S("Tap a sound to hear it. These six sounds are generated by the app.", "اضغط صوت لتسمعه. هالأصوات الستة مولّدة من التطبيق.") + "</div></div>" +
       '<div class="card"><div class="t">' + S("Challenge before the alarm counts as done", "تحدي قبل ما يُحسب المنبه منجز") + '</div><div class="acts">' + [0, 1, 3, 5].map(n => '<button class="btn' + (a.challenge.count === n ? " p" : "") + '" data-ac="' + n + '">' + (n || S("None", "بدون")) + "</button>").join("") + '</div><div class="acts">' + ["easy", "medium", "hard"].map(d => '<button class="btn' + (a.challenge.difficulty === d ? " p" : "") + '" data-adf="' + d + '">' + S(d, { easy: "سهل", medium: "متوسط", hard: "صعب" }[d]) + "</button>").join("") + "</div>" +
       ALLTYPES.map(t => '<label style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" style="width:22px;height:22px;flex:none;margin:0;padding:0" data-aty="' + t + '"' + (ty.has(t) ? " checked" : "") + (typeOk(t) ? "" : " disabled") + '><span style="flex:1;min-width:0;white-space:normal">' + S(TNAME[t][0], TNAME[t][1]) + (why(t) ? ' <span class="m">(' + why(t) + ")</span>" : "") + "</span></label>").join("") +
-      (QRCAP && ex ? '<div class="acts"><button class="btn" id="aqr">' + (a.qrCode ? S("QR registered. Replace", "تم تسجيل QR. استبدال") : S("Register QR code", "سجّل رمز QR")) + "</button></div>" : "") + "</div>" +
+      (QRCAP && ex ? '<div class="m">' + S("Alarm QR code", "رمز QR للمنبه") + '</div><div class="acts"><input id="aqt" dir="auto" maxlength="20" placeholder="' + S("Word on the code", "الكلمة على الرمز") + '" value="' + esc(a.qrCode || S("Bathroom", "الحمام")) + '"></div><div class="acts"><button class="btn p" id="aqg">' + S("Create a QR code", "أنشئ رمز QR") + '</button>' + (a.qrCode ? '<button class="btn" id="aqs">' + S("Show the code", "اعرض الرمز") + '</button>' : "") + '<button class="btn" id="aqr">' + (a.qrCode ? S("Scan a different code", "امسح رمز تاني") : S("Scan an existing code", "امسح رمز موجود")) + '</button></div>' + (a.qrCode ? '<div class="m">' + S("Saved code: ", "الرمز المحفوظ: ") + esc(a.qrCode) + '</div>' : "") : "") + "</div>" +
       '<div class="card"><div class="t">' + S("Link to existing Mindly items (no copies are made)", "ربط بعناصر مندلي الموجودة (ما بنعمل نسخ)") + '</div><select id="al-k" style="width:100%;margin-top:6px"><option value="">' + S("No linked task", "بدون مهمة مرتبطة") + "</option>" + tasks.map(t => '<option value="' + esc(t.id) + '"' + (a.linkedTaskId === t.id ? " selected" : "") + ">" + esc(String(t.title).slice(0, 50)) + "</option>").join("") + '</select><select id="al-r" style="width:100%;margin-top:6px"><option value="">' + S("No routine", "بدون روتين") + "</option>" + rts.map(r => '<option value="' + esc(r.id) + '"' + (a.routineId === r.id ? " selected" : "") + ">" + esc(r.title) + "</option>").join("") + "</select></div>" +
       '<div class="acts"><button class="btn p" id="asv">' + S("Save", "حفظ") + '</button><button class="btn" id="acn">' + S("Back", "رجوع") + "</button></div>", () => {
       const q = s => document.querySelector(s);
@@ -352,6 +557,17 @@
         a.routineId = q("#al-r").value;
         registerQr(a, () => editorKeep(a, wd, ty));
       };
+      const gb = q("#aqg"); if (gb) gb.onclick = () => {
+        const word = String((q("#aqt") || {}).value || "").trim() || S("Bathroom", "الحمام");
+        if (!qrMatrix(word)) { toast(S("That word is too long for a QR code. Make it shorter.", "الكلمة طويلة كتير على رمز QR. خليها أقصر.")); return; }
+        a.qrCode = word;
+        ty.add("qr");
+        a.challenge.types = ALLTYPES.filter(x => ty.has(x) && typeOk(x));
+        enableQrOn(a);
+        const savedA = find(a.id); if (savedA) { savedA.qrCode = word; enableQrOn(savedA); save(); }
+        showQrCode(word, () => { draftKeep = a; editorKeep(a, wd, ty); });
+      };
+      const shb = q("#aqs"); if (shb) shb.onclick = () => showQrCode(a.qrCode, () => { draftKeep = a; editorKeep(a, wd, ty); });
       q("#acn").onclick = () => { draftKeep = null; listScreen(); };
       q("#asv").onclick = () => {
         const t = q("#al-t").value.split(":"); if (t.length < 2) return; a.hour = +t[0]; a.minute = +t[1]; a.label = q("#al-l").value.trim(); a.weekdays = [...wd].sort(); a.oneTimeDate = a.weekdays.length ? "" : (q("#al-d").value || dkey(new Date()));
@@ -367,13 +583,108 @@
     draftKeep = a;
     editor(a.id);
   }
+  /* A registered or generated code turns the QR challenge on for that alarm: it is part of the code setup, not a draft field. */
+  function enableQrOn(alarm) {
+    if (!alarm || !alarm.challenge) return;
+    const t = Array.isArray(alarm.challenge.types) ? alarm.challenge.types : [];
+    if (t.indexOf("qr") < 0) alarm.challenge.types = t.concat("qr");
+  }
+  /* Build the code and its word as one PNG-ready canvas: white background, safe margin, word underneath. */
+  function qrImage(code, px) {
+    const q = qrMatrix(code);
+    if (!q) return null;
+    px = px || 10;
+    const quiet = 4, mods = q.size + quiet * 2;
+    const pad = Math.round(px * 2), textH = Math.round(px * 5);
+    const cv = document.createElement("canvas");
+    cv.width = mods * px + pad * 2;
+    cv.height = mods * px + pad * 2 + textH;
+    const cx = cv.getContext("2d");
+    cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height);
+    cx.fillStyle = "#000";
+    for (let r = 0; r < q.size; r++) for (let c = 0; c < q.size; c++) if (q.m[r][c]) cx.fillRect(pad + (c + quiet) * px, pad + (r + quiet) * px, px, px);
+    try {
+      cx.fillStyle = "#111";
+      cx.font = "700 " + Math.round(px * 2.6) + "px system-ui,-apple-system,'Segoe UI',sans-serif";
+      cx.textAlign = "center"; cx.textBaseline = "middle"; cx.direction = "rtl";
+      cx.fillText(code, cv.width / 2, cv.height - textH / 2, cv.width - pad * 2);
+    } catch (e) {}
+    return { cv, q };
+  }
+
+  function showQrCode(code, done) {
+    const built = qrImage(code, 16);
+    if (!built) { toast(S("That word is too long for a QR code.", "الكلمة طويلة كتير على رمز QR.")); return; }
+    const url = built.cv.toDataURL("image/png");
+    sheet('<h3 style="margin:0 0 6px">' + S("Scan this with another phone", "امسحه من تلفون تاني") + '</h3>' +
+      '<div style="background:#fff;border-radius:16px;padding:10px;display:flex;justify-content:center"><img id="alqimg" src="' + url + '" alt="" style="width:min(74vw,300px);height:auto;display:block;border-radius:8px"></div>' +
+      '<div class="m">' + S("Save it or print it and keep it away from the bed. At ring time the alarm asks for this same code.", "احفظها أو اطبعها وحطها بعيد عن السرير. وقت الرنة المنبه بيطلب نفس الرمز.") + '</div>' +
+      '<div class="acts"><button class="btn p" id="alqsave">' + S("Save the image", "حفظ الصورة") + '</button><button class="btn" id="alqprint">' + S("Print", "طباعة") + '</button><button class="btn" id="alqdone">' + S("Done", "تم") + '</button></div>', () => {
+      const finish = () => { closeSheet(); if (done) done(); };
+      const b = document.querySelector("#alqdone"); if (b) b.onclick = finish;
+      const d = document.querySelector("#dlg");
+      if (d) { const x = d.querySelector("#sx"); if (x) x.onclick = finish; d.onclick = e => { if (e.target === d) finish(); }; }
+
+      /* Save: on iOS the share sheet is the only reliable route to Photos/Files, so try that first, then a download link. */
+      const sv = document.querySelector("#alqsave");
+      if (sv) sv.onclick = async () => {
+        try {
+          const blob = await new Promise(res => built.cv.toBlob(res, "image/png"));
+          if (!blob) throw new Error("no-blob");
+          const name = "mindly-qr-" + String(code).replace(/[^\p{L}\p{N}]+/gu, "-").slice(0, 20) + ".png";
+          const file = (window.File && new File([blob], name, { type: "image/png" })) || null;
+          if (file && navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
+            try { await navigator.share({ files: [file], title: S("Mindly QR code", "رمز QR مايندلي") }); }
+            catch (e) { if (e && e.name === "AbortError") return; throw e; }
+            toast(S("Pick Save Image or Save to Files.", "اختار حفظ الصورة أو حفظ في الملفات."));
+            return;
+          }
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(blob); a.download = name; a.rel = "noopener";
+          document.body.appendChild(a); a.click();
+          setTimeout(() => { try { URL.revokeObjectURL(a.href); a.remove(); } catch (e) {} }, 5000);
+          toast(S("Image saved.", "انحفظت الصورة."));
+        } catch (e) {
+          /* last resort: show the picture and let him long-press it */
+          sheet('<h3 style="margin:0 0 6px">' + S("Press and hold the picture to save it", "اضغط مطوّل على الصورة لتحفظها") + '</h3><div style="background:#fff;border-radius:16px;padding:10px;display:flex;justify-content:center"><img src="' + url + '" alt="" style="width:min(78vw,320px);height:auto;display:block"></div><div class="acts"><button class="btn p" id="alqback">' + S("Back", "رجوع") + '</button></div>', () => {
+            const bb = document.querySelector("#alqback"); if (bb) bb.onclick = () => showQrCode(code, done);
+          });
+        }
+      };
+
+      /* Print: hide the app, print only the code and its word, then clean up. */
+      const pr = document.querySelector("#alqprint");
+      if (pr) pr.onclick = () => {
+        let wrap = document.querySelector("#printqr");
+        if (!wrap) { wrap = document.createElement("div"); wrap.id = "printqr"; document.body.appendChild(wrap); }
+        wrap.innerHTML = '<img src="' + url + '" alt="' + esc(code) + '">';
+        let st = document.querySelector("#printqrcss");
+        if (!st) {
+          st = document.createElement("style"); st.id = "printqrcss";
+          st.textContent = "@media print{html,body{background:#fff!important}html::before,html::after,body::before,body::after{display:none!important;content:none!important}body>*:not(#printqr){display:none!important}#printqr{display:block!important;position:static;text-align:center;padding:0;margin:0;background:#fff}#printqr img{width:70%;max-width:440px;height:auto}}";
+          document.head.appendChild(st);
+        }
+        const htmlEl = document.documentElement, bodyEl = document.body;
+        const prevHtml = htmlEl.getAttribute("style"), prevBody = bodyEl.getAttribute("style");
+        try { htmlEl.style.setProperty("background", "#fff", "important"); bodyEl.style.setProperty("background", "#fff", "important"); } catch (e) {}
+        const cleanup = () => {
+          try { wrap.remove(); } catch (e) {} try { st.remove(); } catch (e) {}
+          try { if (prevHtml == null) htmlEl.removeAttribute("style"); else htmlEl.setAttribute("style", prevHtml); } catch (e) {}
+          try { if (prevBody == null) bodyEl.removeAttribute("style"); else bodyEl.setAttribute("style", prevBody); } catch (e) {}
+        };
+        window.addEventListener("afterprint", cleanup, { once: true });
+        setTimeout(cleanup, 60000);
+        try { window.print(); } catch (e) { cleanup(); toast(S("Printing is not available here. Save the image instead.", "الطباعة مش متاحة هون. احفظ الصورة بدل.")); }
+      };
+    });
+  }
   function registerQr(a, back) {
     let stream = null, run = true;
     sheet('<h3 style="margin:0 0 6px">' + S("Register QR code", "تسجيل رمز QR") + '</h3><video id="rqv" playsinline muted style="width:100%;border-radius:12px"></video><div id="rqs" class="m"></div><div class="acts"><button class="btn" id="rqc">' + S("Cancel", "إلغاء") + "</button></div>", () => {
       const stop = () => { run = false; if (stream) stream.getTracks().forEach(t => t.stop()); };
       document.querySelector("#rqc").onclick = () => { stop(); back(); };
       (async () => { try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }); const v = document.querySelector("#rqv"); v.srcObject = stream; await v.play(); const scan = await makeScanner();
-        while (run) { const r = await scan(v); if (r) { a.qrCode = r; const ex = find(a.id); if (ex) { ex.qrCode = a.qrCode; save(); } stop(); document.querySelector("#rqs").textContent = S("Registered.", "تم التسجيل."); setTimeout(back, 600); return; } await new Promise(x => setTimeout(x, 300)); }
+        while (run) { const r = await scan(v); if (r) { a.qrCode = r; enableQrOn(a); const ex = find(a.id); if (ex) { ex.qrCode = a.qrCode; enableQrOn(ex); save(); } stop(); document.querySelector("#rqs").textContent = S("Registered.", "تم التسجيل."); setTimeout(back, 600); return; } await new Promise(x => setTimeout(x, 300)); }
       } catch (e) { const s = document.querySelector("#rqs"); if (s) s.textContent = S("Camera or QR scanning is not available.", "الكاميرا أو مسح QR مش متاح."); } })();
     });
   }
