@@ -125,7 +125,7 @@
       [...sh.children].forEach(ch => { if (ch !== head) note.appendChild(ch); }); sh.appendChild(note);
       const area = document.createElement("div"); area.id = "qfarea"; sh.appendChild(area);
       const q = s => area.querySelector(s); let msg = "";
-      const picker = () => { note.style.display = "none"; area.innerHTML = '<div class="m"><b>' + S("What do you want to record?", "شو بدك تسجّل؟") + '</b></div><div class="qfg">' + TYPES().map(t => '<button type="button" class="qft' + (t.k === "note" ? " n" : "") + '" data-t="' + t.k + '"><b>' + t.ic + "</b>" + E(t.l) + "</button>").join("") + '</div><div class="m" id="qfmsg" style="margin-top:10px">' + E(msg) + '</div><div class="m" style="text-align:center;font-size:11px;opacity:.5;margin-top:6px">build v90</div>'; msg = ""; area.querySelectorAll("[data-t]").forEach(b => b.onclick = () => open(b.dataset.t)); };
+      const picker = () => { note.style.display = "none"; area.innerHTML = '<div class="m"><b>' + S("What do you want to record?", "شو بدك تسجّل؟") + '</b></div><div class="qfg">' + TYPES().map(t => '<button type="button" class="qft' + (t.k === "note" ? " n" : "") + '" data-t="' + t.k + '"><b>' + t.ic + "</b>" + E(t.l) + "</button>").join("") + '</div><div class="m" id="qfmsg" style="margin-top:10px">' + E(msg) + '</div><div class="m" style="text-align:center;font-size:11px;opacity:.5;margin-top:6px">build v91</div>'; msg = ""; area.querySelectorAll("[data-t]").forEach(b => b.onclick = () => open(b.dataset.t)); };
       const back = () => '<div class="m" style="margin-bottom:6px"><button type="button" class="btn" id="qfback">‹ ' + S("Back", "رجوع") + "</button></div>";
       const open = k => {
         if (k === "note") { area.innerHTML = back(); note.style.display = ""; area.querySelector("#qfback").onclick = picker; setTimeout(() => { const t = document.querySelector("#qct"); t && t.focus(); }, 50); return; }
@@ -143,6 +143,6 @@
     } catch (e) { /* on any failure the v79 box stays visible */ try { const n = document.querySelector("#qfnote"); if (n) { n.style.display = ""; } } catch (e2) {} }
   };
   /* v90: app.js binds the + button to window.quickCapture() at click time, so this wrapper is used with no rebinding timers (one owner for the button). */
-  window.MINDLY_BUILD = "v90";
+  window.MINDLY_BUILD = "v91";
   window.MindlyQuickForms = { off: foff, saveForm };
 })();
