@@ -618,8 +618,8 @@
     const url = built.cv.toDataURL("image/png");
     sheet('<h3 style="margin:0 0 6px">' + S("Scan this with another phone", "امسحه من تلفون تاني") + '</h3>' +
       '<div style="background:#fff;border-radius:16px;padding:10px;display:flex;justify-content:center"><img id="alqimg" src="' + url + '" alt="" style="width:min(74vw,300px);height:auto;display:block;border-radius:8px"></div>' +
-      '<div class="m">' + S("Save it or print it and keep it away from the bed. At ring time the alarm asks for this same code.", "احفظها أو اطبعها وحطها بعيد عن السرير. وقت الرنة المنبه بيطلب نفس الرمز.") + '</div>' +
-      '<div class="acts"><button class="btn p" id="alqsave">' + S("Save the image", "حفظ الصورة") + '</button><button class="btn" id="alqprint">' + S("Print", "طباعة") + '</button><button class="btn" id="alqdone">' + S("Done", "تم") + '</button></div>', () => {
+      '<div class="m">' + S("Save it and keep it away from the bed. At ring time the alarm asks for this same code.", "احفظها وحطها بعيد عن السرير. وقت الرنة المنبه بيطلب نفس الرمز.") + '</div>' +
+      '<div class="acts"><button class="btn p" id="alqsave">' + S("Save the image", "حفظ الصورة") + '</button><button class="btn" id="alqdone">' + S("Done", "تم") + '</button></div>', () => {
       const finish = () => { closeSheet(); if (done) done(); };
       const b = document.querySelector("#alqdone"); if (b) b.onclick = finish;
       const d = document.querySelector("#dlg");
@@ -652,30 +652,6 @@
         }
       };
 
-      /* Print: hide the app, print only the code and its word, then clean up. */
-      const pr = document.querySelector("#alqprint");
-      if (pr) pr.onclick = () => {
-        let wrap = document.querySelector("#printqr");
-        if (!wrap) { wrap = document.createElement("div"); wrap.id = "printqr"; document.body.appendChild(wrap); }
-        wrap.innerHTML = '<img src="' + url + '" alt="' + esc(code) + '">';
-        let st = document.querySelector("#printqrcss");
-        if (!st) {
-          st = document.createElement("style"); st.id = "printqrcss";
-          st.textContent = "@media print{html,body{background:#fff!important}html::before,html::after,body::before,body::after{display:none!important;content:none!important}body>*:not(#printqr){display:none!important}#printqr{display:block!important;position:static;text-align:center;padding:0;margin:0;background:#fff}#printqr img{width:70%;max-width:440px;height:auto}}";
-          document.head.appendChild(st);
-        }
-        const htmlEl = document.documentElement, bodyEl = document.body;
-        const prevHtml = htmlEl.getAttribute("style"), prevBody = bodyEl.getAttribute("style");
-        try { htmlEl.style.setProperty("background", "#fff", "important"); bodyEl.style.setProperty("background", "#fff", "important"); } catch (e) {}
-        const cleanup = () => {
-          try { wrap.remove(); } catch (e) {} try { st.remove(); } catch (e) {}
-          try { if (prevHtml == null) htmlEl.removeAttribute("style"); else htmlEl.setAttribute("style", prevHtml); } catch (e) {}
-          try { if (prevBody == null) bodyEl.removeAttribute("style"); else bodyEl.setAttribute("style", prevBody); } catch (e) {}
-        };
-        window.addEventListener("afterprint", cleanup, { once: true });
-        setTimeout(cleanup, 60000);
-        try { window.print(); } catch (e) { cleanup(); toast(S("Printing is not available here. Save the image instead.", "الطباعة مش متاحة هون. احفظ الصورة بدل.")); }
-      };
     });
   }
   function registerQr(a, back) {
